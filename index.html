@@ -1,0 +1,33 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Renal anatomy | QA demo</title><style>body{background:#092937;color:#fff;font:17px/1.5 system-ui;margin:5% auto;padding:0 5%;max-width:840px}button,select{font:inherit;color:#092937;background:#92f1d9;border:0;border-radius:7px;padding:8px;margin:4px}canvas{width:100%;display:block}small,output{color:#98efdd}input{width:65%;accent-color:#93f5dc}h1{line-height:1.1}</style><small>JOHN PAUL AQUINO &nbsp; / &nbsp; INDEPENDENT QA DEMO</small><h1>Can you spot the label error?</h1><p>Compare the front and back views. R and L refer to the subject’s right and left. The model is schematic and uses no patient data.</p><select id="ver" aria-label="Version"><option>Seeded error</option><option>Corrected</option></select><button id="front">Front</button><button id="back">Back</button><button id="save">Save angle</button><button id="load" disabled>Restore angle</button><canvas width="900" height="480" id="cv"></canvas><label>Angle <input type=range min=0 max=360 value=0 id="angle"></label> <output id="deg"></output><p id="status" aria-live="polite"></p><small>Use Back at 180° to trigger the seeded error. Save angle keeps the view in memory until the page closes or reloads. Educational simulation only.</small><script>function normalize(a){return (a%360+360)%360}
+function project(side,a,bad=false){
+ const angle=normalize(a),x=(side==='R'?-1:1)*Math.cos(angle*Math.PI/180);
+ return {side,x,label:bad && angle===180?(side==='R'?'L':'R'):side}
+}
+function mesh(angle){
+ const t=normalize(angle)*Math.PI/180,points=[];
+ for(const s of [-1,1]){
+ function point(i,j){
+ let v=i*Math.PI/36,u=j*2*Math.PI/52,h=Math.cos(v),r=Math.sin(v),k=r*Math.cos(u),d=r*Math.sin(u)*.61,
+ x=s*(1.06+.56*k+.29*Math.exp(-h*h*13)*Math.max(0,-k)**2-.1*h), y=h+.055*s;
+ return [x*Math.cos(t)+d*Math.sin(t),y,d*Math.cos(t)-x*Math.sin(t)]}
+ for(let i=0;i<36;i++)for(let j=0;j<52;j++){
+ let q=[point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)],z=q.reduce((a,b)=>a+b[2],0)/4;
+ let light=.46+.38*Math.sin((i+.5)*Math.PI/36)*Math.sin((j+.5)*2*Math.PI/52-t*s)+.26*Math.cos((i+.5)*Math.PI/36)-.15*q[0][0];
+ let f=Math.min(1,Math.max(0,light)),rgb=[Math.round(104+150*f),Math.round(32+103*f),Math.round(58+60*f)];
+ points.push({z,q,rgb})}}
+ return points.sort((a,b)=>a.z-b.z)
+}
+function saveView(a){return JSON.stringify({view:normalize(a)})}
+function restore(str){const a=JSON.parse(str).view;if(!Number.isFinite(a))throw Error('Invalid view');return normalize(a)}
+
+const el=id=>document.getElementById(id),ctx=el('cv').getContext('2d'),a=el('angle');let saved;
+function draw(){
+let n=+a.value,bad=el('ver').selectedIndex===0;ctx.clearRect(0,0,900,480);
+for(let {q,rgb} of mesh(n)){ctx.beginPath();for(let [x,y] of q)ctx.lineTo(450+x*178,214-y*178);ctx.closePath();ctx.fillStyle=ctx.strokeStyle='rgb('+rgb+')';ctx.fill();ctx.stroke()}
+let list=['R','L'].map(s=>project(s,n,bad)).sort((a,b)=>a.x-b.x);
+ctx.fillStyle='#98efdd';ctx.textAlign='center';ctx.font='bold 32px sans-serif';
+let overlap=Math.abs(list[0].x)<.18;
+if(!overlap)for(let o of list)ctx.fillText(o.label,450+189*o.x,456);
+el('deg').value=n+'°';el('status').textContent=overlap?'Side view. Labels hidden where the models overlap.':'Screen left to right: '+list.map(o=>o.label).join(' / ')}
+el('front').onclick=()=>{a.value=0;draw()};el('back').onclick=()=>{a.value=180;draw()};el('save').onclick=()=>{saved=saveView(+a.value);el('load').disabled=false};el('load').onclick=()=>{a.value=restore(saved);draw()};a.oninput=el('ver').onchange=draw;draw()
+</script></html>
